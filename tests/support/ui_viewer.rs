@@ -1489,3 +1489,133 @@ fn fit_layout_recalculates_after_startup_settling_when_pending() {
         &ZoomOption::None,
     ));
 }
+
+#[test]
+fn load_failure_syncs_current_path_with_failed_target() {
+    let mut app = make_test_viewer();
+    app.current_path = PathBuf::from("animation_icos4d.jxl");
+    app.current_navigation_path = PathBuf::from("animation_icos4d.jxl");
+
+    let (tx, rx) = mpsc::channel();
+    app.worker_rx = rx;
+    app.active_request = Some(ActiveRenderRequest::Load(1));
+    app.pending_navigation_path = Some(PathBuf::from("animation_spline.jxl"));
+
+    tx.send(RenderResult::Failed {
+        request_id: 1,
+        path: Some(PathBuf::from("animation_spline.jxl")),
+        message: "Unsupported feature".to_string(),
+        metrics: Default::default(),
+    })
+    .unwrap();
+
+    app.poll_worker();
+
+    assert_eq!(app.current_path, PathBuf::from("animation_spline.jxl"));
+    let status = app.save_dialog.message.as_deref().unwrap_or("");
+    assert!(
+        status.contains("animation_spline.jxl"),
+        "expected status message to reference failed file, got: {status}"
+    );
+
+    app.active_request = Some(ActiveRenderRequest::Resize(2));
+    app.pending_navigation_path = Some(PathBuf::from("other.jxl"));
+    tx.send(RenderResult::Failed {
+        request_id: 2,
+        path: Some(PathBuf::from("other.jxl")),
+        message: "Resize failed".to_string(),
+        metrics: Default::default(),
+    })
+    .unwrap();
+
+    app.poll_worker();
+
+    assert_eq!(app.current_path, PathBuf::from("animation_spline.jxl"));
+}
+
+#[test]
+fn load_timeout_syncs_current_path_with_timed_out_target() {
+    let mut app = make_test_viewer();
+    app.current_path = PathBuf::from("first.png");
+    app.current_navigation_path = PathBuf::from("first.png");
+    app.active_request = Some(ActiveRenderRequest::Load(1));
+    app.active_request_started_at =
+        Some(Instant::now() - RENDER_REQUEST_TIMEOUT - Duration::from_secs(1));
+    app.pending_navigation_path = Some(PathBuf::from("second.jxl"));
+
+    app.poll_render_request_timeout();
+
+    assert_eq!(app.current_path, PathBuf::from("second.jxl"));
+}
+
+fn find_text_shape_metrics(shape: &egui::Shape, needle: &str) -> Option<(egui::Pos2, egui::Rect)> {
+    match shape {
+        egui::Shape::Text(text) if text.galley.text().contains(needle) => {
+            Some((text.pos, text.galley.rect))
+        }
+        egui::Shape::Vec(shapes) => shapes
+            .iter()
+            .find_map(|inner| find_text_shape_metrics(inner, needle)),
+        _ => None,
+    }
+}
+
+#[test]
+fn alert_dialog_wraps_warning_text_without_clipping_or_shrinking() {
+    let warning = "Unexpect Maker:Plane 4 color translation rule is known";
+    let long_icc = "ICC profile warning: embedded profile failed validation and fell back to sRGB for display rendering across wide gamut panels.";
+    let message = format!("[Decoder warnings]\n{warning}\n{long_icc}");
+
+    for (width, height) in [(420.0_f32, 500.0_f32), (800.0_f32, 600.0_f32)] {
+        let mut app = make_test_viewer();
+        app.open_dialog("Image Information".to_string(), message.clone());
+
+        let mut frame_metrics = Vec::new();
+        for _ in 0..5 {
+            let ctx = app.egui_ctx.clone();
+            let output = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(width, height),
+                    )),
+                    ..Default::default()
+                },
+                |ctx| {
+                    app.alert_dialog_ui(ctx);
+                },
+            );
+            let found = output.shapes.iter().find_map(|clipped| {
+                find_text_shape_metrics(&clipped.shape, "Unexpect Maker")
+                    .map(|(pos, galley_rect)| (clipped.clip_rect, pos, galley_rect))
+            });
+            frame_metrics.push(found);
+        }
+
+        let (clip_3, _, rect_3) = frame_metrics[2]
+            .as_ref()
+            .expect("expected warning text shape on frame 3");
+        let (clip_5, pos_5, rect_5) = frame_metrics[4]
+            .as_ref()
+            .expect("expected warning text shape on frame 5");
+
+        let right_edge = pos_5.x + rect_5.right();
+        assert!(
+            right_edge <= clip_5.right() + 0.5,
+            "warning text clipped on right at {width}x{height}: text_right={right_edge}, clip_right={}",
+            clip_5.right()
+        );
+        assert!(
+            (clip_3.width() - clip_5.width()).abs() <= 1.0,
+            "dialog clip width changed between frame 3 and 5 at {width}x{height}: {} vs {}",
+            clip_3.width(),
+            clip_5.width()
+        );
+        assert!(
+            (rect_3.width() - rect_5.width()).abs() <= 1.0,
+            "galley width changed between frame 3 and 5 at {width}x{height}: {} vs {}",
+            rect_3.width(),
+            rect_5.width()
+        );
+    }
+}
