@@ -10,7 +10,7 @@ pub fn decoder_extensions() -> &'static BTreeSet<String> {
 
 pub fn encoder_extensions() -> &'static BTreeSet<String> {
     static ENCODER_EXTENSIONS: OnceLock<BTreeSet<String>> = OnceLock::new();
-    ENCODER_EXTENSIONS.get_or_init(|| normalize_extensions(wml2::get_encode_extentions()))
+    ENCODER_EXTENSIONS.get_or_init(|| normalize_extensions(wml2::get_encoder_extensions()))
 }
 
 pub fn supports_decoder_extension(ext: &str) -> bool {

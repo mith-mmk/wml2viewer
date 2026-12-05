@@ -11,9 +11,8 @@ use wml2::draw::{
     image_from_with_limits_and_warnings, image_to,
 };
 use wml2::limits::DecodeLimits as WmlDecodeLimits;
-use wml2::metadata::exif::parse_exif;
+use wml2::metadata::exif::{DataPack, TiffHeaders, parse_exif};
 use wml2::metadata::{DataMap, Metadata};
-use wml2::tiff::header::{DataPack, TiffHeaders};
 use wml2::util::{ImageFormat, format_check};
 
 pub type DecodeCancelProbe<'a> = &'a (dyn Fn() -> bool + Send + Sync);
