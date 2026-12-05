@@ -1,4 +1,4 @@
-# wml2viewer 0.0.30
+# wml2viewer 0.1.0
 
 A lightweight native image viewer built with `egui` and `wml2`.
 
@@ -115,5 +115,6 @@ font_paths = ["C:/Windows/Fonts/NotoSansJP-Regular.otf"]
 - 2026-11-11: 0.0.28 prepared, align WML2 0.0.44 and bin-rs 0.0.11, add bounded JPEG XL animation decoding and cancellation coverage
 - 2026-11-11: 0.0.29 prepared, align WML2 0.0.45, bin-rs 0.1.0, WebP 0.5.0, AVIF 0.3.0 and ICC 0.0.8 without changing the display pipeline
 - 2026-11-14: 0.0.30 prepared, update to WML2 0.0.47 / icc-profile 0.1.0 and show retained decoder color outcomes, source ICC metadata and warnings.
+- 2026-12-05: 0.1.0 prepared, upgrade to WML2 0.1.0 / icc-profile 0.1.1 (supporting >4M-pixel and associated/subsampled-alpha JPEG XL), fix load-failure path sync and alert wrapping, and clear Rust compiler warnings.
 
 The orientation-applied metadata handling retains the JPEG XL orientation contract introduced with WML2 0.0.40.

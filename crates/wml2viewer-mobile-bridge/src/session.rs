@@ -985,7 +985,7 @@ impl BridgeState {
 
     fn allocate_source_id(&self) -> Option<SourceId> {
         self.next_source_id
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
                 (current < i64::MAX as u64).then_some(current + 1)
             })
             .ok()
