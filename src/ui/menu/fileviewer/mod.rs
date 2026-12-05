@@ -18,10 +18,8 @@ use crate::ui::viewer::options::PaneSide;
 use chrono::{DateTime, Local};
 use eframe::egui;
 use std::time::SystemTime;
-use wml2::metadata::exif::parse_exif;
 use wml2::metadata::{DataMap, Metadata};
-use wml2::tiff::header::{DataPack, TiffHeader};
-use wml2::tiff::tags::{gps_mapper, tag_mapper};
+use wml2::metadata::exif::{DataPack, TiffHeader, gps_mapper, parse_exif, tag_mapper};
 
 const FILER_REGULAR_MIN_WIDTH: f32 = 240.0;
 const FILER_COMPACT_MIN_WIDTH: f32 = 144.0;

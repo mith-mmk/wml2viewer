@@ -7,8 +7,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use wml2::draw::{AnimationLayer, ImageBuffer, NextOptions, image_to};
 use wml2::metadata::DataMap;
-use wml2::metadata::exif::{ExifIfd, exif_to_vec, set_long, set_short};
-use wml2::tiff::header::TiffHeaders;
+use wml2::metadata::exif::{ExifIfd, TiffHeaders, exif_to_vec, set_long, set_short};
 use wml2::util::ImageFormat;
 
 // Six distinct pixels in a non-square image, with distinct alpha values too.

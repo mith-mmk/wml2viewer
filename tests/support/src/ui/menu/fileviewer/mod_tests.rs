@@ -5,7 +5,7 @@ use super::{
     subfiler_height_range,
 };
 use eframe::egui;
-use wml2::tiff::header::{DataPack, TiffHeader};
+use wml2::metadata::exif::{DataPack, TiffHeader};
 
 #[test]
 fn locale_datetime_pattern_supports_multiple_locales() {
@@ -41,7 +41,7 @@ fn format_exif_tag_line_uses_wml2_tag_names_and_values() {
         }],
         exif: vec![TiffHeader {
             tagid: 0x829a,
-            data: DataPack::Rational(vec![wml2::tiff::header::Rational { n: 1, d: 125 }]),
+            data: DataPack::Rational(vec![wml2::metadata::exif::Rational { n: 1, d: 125 }]),
             length: 1,
         }],
         gps: Vec::new(),

@@ -15,7 +15,7 @@ pub use error::{CoreError, CoreErrorKind, CoreResult};
 /// this list with formats verified by their OS codec rather than maintaining another native-code
 /// allowlist.
 pub fn internal_decoder_extensions() -> Vec<String> {
-    let mut extensions = wml2::get_decoder_extentions();
+    let mut extensions = wml2::get_decoder_extensions();
     // wml2 0.0.33 still enables the PCD and VSP decoders by default, but its
     // extension helper omits both names. Preserve the Viewer-visible formats.
     extensions.extend(["pcd".to_string(), "vsp".to_string()]);
