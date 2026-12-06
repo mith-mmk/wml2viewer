@@ -5538,9 +5538,9 @@ dependencies = [
 
 [[package]]
 name = "wml2"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "836d0b7316952cee9e6ab5bc59a1ca8203a7fbc4695763ebc00afffd2c313432"
+checksum = "b21b12f83a130afbb3f8ea9a22c185532996a87ae2f7ef20afd939b367b6d2cc"
 dependencies = [
  "avif-rust",
  "avifenc-rust",
