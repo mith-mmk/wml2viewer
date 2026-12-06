@@ -1165,3 +1165,53 @@ fn browser_listing_includes_webp_files() {
 
     let _ = fs::remove_dir_all(dir);
 }
+
+#[test]
+fn browser_listing_includes_plugin_supported_avif_files() {
+    let _guard = crate::test_support::plugin_runtime_lock()
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    set_runtime_plugin_config(PluginConfig {
+        internal_priority: 300,
+        ffmpeg: PluginProviderConfig {
+            enable: true,
+            priority: 100,
+            search_path: Vec::new(),
+            modules: vec![PluginModuleConfig {
+                enable: true,
+                path: None,
+                plugin_name: "ffmpeg".to_string(),
+                plugin_type: "image".to_string(),
+                ext: vec![PluginExtensionConfig {
+                    enable: true,
+                    mime: vec!["image/avif".to_string()],
+                    modules: vec![PluginCapabilityConfig {
+                        capability_type: "decode".to_string(),
+                        priority: "high".to_string(),
+                    }],
+                }],
+            }],
+        },
+        ..PluginConfig::default()
+    });
+
+    let dir = make_temp_dir();
+    let avif = dir.join("sample.avif");
+    let txt = dir.join("note.txt");
+    fs::write(&avif, []).unwrap();
+    fs::write(&txt, []).unwrap();
+
+    let entries = list_browser_entries(&dir, NavigationSortOption::OsName);
+    assert!(entries.contains(&avif));
+    assert!(!entries.contains(&txt));
+
+    let scanned: Vec<PathBuf> = fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter_map(|entry| browser_entry_path_from_dir_entry(&entry))
+        .collect();
+    assert!(scanned.contains(&avif));
+    assert!(!scanned.contains(&txt));
+
+    let _ = fs::remove_dir_all(dir);
+}
