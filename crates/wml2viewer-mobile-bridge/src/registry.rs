@@ -27,7 +27,7 @@ impl<T> Default for HandleRegistry<T> {
 impl<T> HandleRegistry<T> {
     pub fn insert(&self, value: T) -> Option<u64> {
         let handle = NEXT_HANDLE
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
                 (current < MAX_HANDLE).then_some(current + 1)
             })
             .ok()?;

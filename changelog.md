@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-05
+
+### Changed
+
+- Upgrade WML2 to 0.1.0 and `icc-profile` to 0.1.1, opting into `retro` to keep legacy retro format support and migrating EXIF/extension helpers to `wml2::metadata::exif` and `get_decoder_extensions` / `get_encoder_extensions`.
+- Synchronize the five Rust package versions and desktop, Android and iOS application metadata at 0.1.0 (mobile build number 31).
+
+### Fixed
+
+- Sync `current_path` on image load failure and wrap long alert dialog text (#32, #39).
+- Resolve `float_literal_f32_fallback` future-incompatibility warnings and `AtomicU64::fetch_update` deprecation warnings (#45).
+
 ## [0.0.30] - 2026-11-14
 
 ### Changed

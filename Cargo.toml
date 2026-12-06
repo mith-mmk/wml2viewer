@@ -10,7 +10,7 @@ resolver = "2"
 
 [package]
 name = "wml2viewer"
-version = "0.0.30"
+version = "0.1.0"
 edition = "2024"
 
 license = "MIT"

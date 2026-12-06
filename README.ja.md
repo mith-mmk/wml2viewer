@@ -1,4 +1,4 @@
-# wml2viewer 0.0.30
+# wml2viewer 0.1.0
 
 - `egui` と `wml2` を使った軽量ネイティブ画像ビューアです。
 
@@ -115,3 +115,4 @@ font_paths = ["C:/Windows/Fonts/NotoSansJP-Regular.otf"]
 - 2026-11-11: 0.0.28準備、WML2 0.0.44とbin-rs 0.0.11へ整合、上限付きJPEG XLアニメーションデコードとキャンセル検証を追加
 - 2026-11-11: 0.0.29準備、表示パイプラインを維持してWML2 0.0.45、bin-rs 0.1.0、WebP 0.5.0、AVIF 0.3.0、ICC 0.0.8へ整合
 - 2026-11-14: 0.0.30準備、WML2 0.0.47 / icc-profile 0.1.0へ更新し、decode結果の色管理状態・source ICC情報・警告を保持して表示。
+- 2026-12-05: 0.1.0準備、WML2 0.1.0 / icc-profile 0.1.1へ更新（4M画素超およびassociated/subsampled alphaのJPEG XL対応）、読込失敗時のパス同期・ダイアログ折り返し修正、Rustコンパイラ警告を解消。

@@ -777,7 +777,7 @@ impl ViewerApp {
                                     ui.painter().rect_stroke(
                                         rect,
                                         2.0,
-                                        egui::Stroke::new(1.0, ui.visuals().warn_fg_color),
+                                        egui::Stroke::new(1.0_f32, ui.visuals().warn_fg_color),
                                         egui::StrokeKind::Outside,
                                     );
                                 }
@@ -1610,7 +1610,7 @@ fn input_binding_card_ui(
                 ui.painter().rect_stroke(
                     key_response.rect.expand(1.0),
                     2.0,
-                    egui::Stroke::new(1.0, ui.visuals().warn_fg_color),
+                    egui::Stroke::new(1.0_f32, ui.visuals().warn_fg_color),
                     egui::StrokeKind::Outside,
                 );
             }

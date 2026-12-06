@@ -21,7 +21,7 @@ pub(crate) fn menu_frame(ctx: &egui::Context) -> egui::Frame {
     let tokens = DesignTokens::from_visuals(&ctx.style().visuals);
     egui::Frame::popup(&ctx.style())
         .fill(tokens.overlay)
-        .stroke(egui::Stroke::new(1.0, tokens.border))
+        .stroke(egui::Stroke::new(1.0_f32, tokens.border))
         .corner_radius(egui::CornerRadius::same(8))
         .inner_margin(egui::Margin::same(MENU_FRAME_MARGIN))
 }
@@ -30,7 +30,7 @@ pub(crate) fn settings_frame(ctx: &egui::Context) -> egui::Frame {
     let tokens = DesignTokens::from_visuals(&ctx.style().visuals);
     egui::Frame::window(&ctx.style())
         .fill(tokens.overlay)
-        .stroke(egui::Stroke::new(1.0, tokens.border))
+        .stroke(egui::Stroke::new(1.0_f32, tokens.border))
         .corner_radius(egui::CornerRadius::same(8))
         .inner_margin(egui::Margin::same(12))
 }
@@ -43,7 +43,10 @@ pub(crate) fn panel_frame(ui: &egui::Ui) -> egui::Frame {
     let tokens = tokens(ui);
     egui::Frame::NONE
         .fill(tokens.surface)
-        .stroke(egui::Stroke::new(1.0, tokens.border.gamma_multiply(0.65)))
+        .stroke(egui::Stroke::new(
+            1.0_f32,
+            tokens.border.gamma_multiply(0.65),
+        ))
         .inner_margin(egui::Margin::same(8))
 }
 
@@ -70,7 +73,7 @@ pub(crate) fn button(
     ui.add(
         egui::Button::new(egui::RichText::new(label.into()).color(text))
             .fill(fill)
-            .stroke(egui::Stroke::new(1.0, stroke))
+            .stroke(egui::Stroke::new(1.0_f32, stroke))
             .min_size(egui::vec2(0.0, CONTROL_HEIGHT)),
     )
 }
@@ -164,7 +167,7 @@ pub(crate) fn top_tab(ui: &mut egui::Ui, selected: bool, label: &str) -> egui::R
     ui.add(
         egui::Button::new(egui::RichText::new(label).color(text))
             .fill(fill)
-            .stroke(egui::Stroke::new(1.0, stroke))
+            .stroke(egui::Stroke::new(1.0_f32, stroke))
             .min_size(egui::vec2(78.0, CONTROL_HEIGHT)),
     )
 }

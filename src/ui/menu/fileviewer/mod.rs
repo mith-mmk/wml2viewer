@@ -1074,7 +1074,7 @@ impl ViewerApp {
                         ui.painter().rect_stroke(
                             rect.expand(2.0),
                             8.0,
-                            egui::Stroke::new(2.0, ui.visuals().selection.stroke.color),
+                            egui::Stroke::new(2.0_f32, ui.visuals().selection.stroke.color),
                             egui::StrokeKind::Outside,
                         );
                     }
@@ -1104,7 +1104,7 @@ impl ViewerApp {
                             ui.painter().rect_stroke(
                                 response.rect.expand(2.0),
                                 8.0,
-                                egui::Stroke::new(2.0, ui.visuals().selection.stroke.color),
+                                egui::Stroke::new(2.0_f32, ui.visuals().selection.stroke.color),
                                 egui::StrokeKind::Outside,
                             );
                         }
@@ -1119,7 +1119,7 @@ impl ViewerApp {
                             ui.painter().rect_stroke(
                                 response.rect.expand(2.0),
                                 8.0,
-                                egui::Stroke::new(2.0, ui.visuals().selection.stroke.color),
+                                egui::Stroke::new(2.0_f32, ui.visuals().selection.stroke.color),
                                 egui::StrokeKind::Outside,
                             );
                         }
@@ -1238,7 +1238,7 @@ impl ViewerApp {
                                         let mut frame = egui::Frame::group(ui.style());
                                         if selected {
                                             frame.stroke = egui::Stroke::new(
-                                                2.0,
+                                                2.0_f32,
                                                 ui.visuals().selection.stroke.color,
                                             );
                                         }
