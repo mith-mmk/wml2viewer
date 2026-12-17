@@ -96,16 +96,17 @@ pub fn call_function(
 }
 
 fn ensure_regular_existing_file(target_path: &Path) -> Result<(), String> {
-    if !target_path.exists() {
-        return Err(format!("target does not exist: {}", target_path.display()));
-    }
-    if !target_path.is_file() {
-        return Err(format!(
+    match fs::metadata(target_path) {
+        Ok(metadata) if metadata.is_file() => Ok(()),
+        Ok(_) => Err(format!(
             "target is not a regular file: {}",
             target_path.display()
-        ));
+        )),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            Err(format!("target does not exist: {}", target_path.display()))
+        }
+        Err(err) => Err(err.to_string()),
     }
-    Ok(())
 }
 
 fn resolve_destination_file_path(
@@ -163,19 +164,7 @@ fn resolve_rename_path(target_path: &Path, rename_to: &str) -> Result<PathBuf, S
 
 #[cfg(target_os = "windows")]
 fn try_move_to_trash(target_path: &Path) -> bool {
-    use std::process::Command;
-
-    let escaped_path = target_path.display().to_string().replace('\'', "''");
-    let script = format!(
-        "Add-Type -AssemblyName Microsoft.VisualBasic; \
-[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile('{escaped_path}', \
-[Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs, \
-[Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin)"
-    );
-    Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-        .status()
-        .is_ok_and(|status| status.success())
+    crate::dependent::move_to_trash(target_path)
 }
 
 #[cfg(not(target_os = "windows"))]

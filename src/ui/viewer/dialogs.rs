@@ -1,5 +1,6 @@
 use super::*;
 use crate::ui::menu::style::{self, ButtonKind};
+use crate::ui::viewer::state::PendingFileAction;
 
 impl ViewerApp {
     pub(super) fn color_image_from_canvas(&self, canvas: &Canvas) -> egui::ColorImage {
@@ -137,7 +138,89 @@ impl ViewerApp {
         self.save_dialog.open = open;
     }
 
+    pub(super) fn poll_file_action_result(&mut self) {
+        let result = match self.file_action_dialog.pending.as_ref() {
+            Some(pending) => pending.result_rx.try_recv(),
+            None => return,
+        };
+        match result {
+            Err(TryRecvError::Empty) => {}
+            Ok(Some(Ok(message))) => {
+                let pending = self.file_action_dialog.pending.take();
+                self.file_action_dialog.in_progress = false;
+                if let Some(pending) = pending {
+                    if let Some(destination) = pending.destination {
+                        match pending.mode {
+                            FileActionDialogMode::Move => match self.file_action.active_move_slot {
+                                crate::options::FileActionSlot::Folder1 => {
+                                    self.file_action.move_folder1 = Some(destination);
+                                }
+                                crate::options::FileActionSlot::Folder2 => {
+                                    self.file_action.move_folder2 = Some(destination);
+                                }
+                            },
+                            FileActionDialogMode::Copy => match self.file_action.active_copy_slot {
+                                crate::options::FileActionSlot::Folder1 => {
+                                    self.file_action.copy_folder1 = Some(destination);
+                                }
+                                crate::options::FileActionSlot::Folder2 => {
+                                    self.file_action.copy_folder2 = Some(destination);
+                                }
+                            },
+                            _ => {}
+                        }
+                        self.persist_config_async();
+                    }
+                    self.file_action_dialog.open = false;
+                    self.file_action_dialog.mode = None;
+                    self.save_dialog.message = Some(message);
+
+                    match pending.mode {
+                        FileActionDialogMode::Copy => {
+                            self.refresh_current_filer_directory();
+                        }
+                        FileActionDialogMode::Rename => {
+                            if let Some(renamed_path) = pending.renamed_path {
+                                let _ = self.request_load_path(renamed_path);
+                            }
+                            self.refresh_current_filer_directory();
+                        }
+                        FileActionDialogMode::Move | FileActionDialogMode::Delete => {
+                            let _ = self.next_image();
+                            self.refresh_current_filer_directory();
+                        }
+                    }
+                }
+            }
+            Ok(Some(Err(err))) => {
+                self.file_action_dialog.pending = None;
+                self.file_action_dialog.in_progress = false;
+                self.open_dialog_with_title_key(UiTextKey::AlertTitle, err);
+            }
+            Ok(None) => {
+                self.file_action_dialog.pending = None;
+                self.file_action_dialog.in_progress = false;
+                self.open_dialog_with_title_key(
+                    UiTextKey::AlertTitle,
+                    self.text(UiTextKey::UnsupportedFilesystemAction)
+                        .to_string(),
+                );
+            }
+            Err(TryRecvError::Disconnected) => {
+                self.file_action_dialog.pending = None;
+                self.file_action_dialog.in_progress = false;
+                self.open_dialog_with_title_key(
+                    UiTextKey::AlertTitle,
+                    "File action worker disconnected".to_string(),
+                );
+            }
+        }
+    }
+
     pub(super) fn execute_file_action_dialog(&mut self) {
+        if self.file_action_dialog.in_progress {
+            return;
+        }
         let Some(mode) = self.file_action_dialog.mode else {
             return;
         };
@@ -149,7 +232,7 @@ impl ViewerApp {
             FileActionDialogMode::Rename => ViewerAction::RenameFile,
         };
 
-        let params = match mode {
+        let (params, destination, renamed_path) = match mode {
             FileActionDialogMode::Move | FileActionDialogMode::Copy => {
                 let destination = self.file_action_dialog.destination_path_input.trim();
                 if destination.is_empty() {
@@ -159,12 +242,17 @@ impl ViewerApp {
                     );
                     return;
                 }
-                FunctionParams {
-                    destination_path: Some(PathBuf::from(destination)),
-                    rename_to: None,
-                }
+                let destination_path = PathBuf::from(destination);
+                (
+                    FunctionParams {
+                        destination_path: Some(destination_path.clone()),
+                        rename_to: None,
+                    },
+                    Some(destination_path),
+                    None,
+                )
             }
-            FileActionDialogMode::Delete => FunctionParams::default(),
+            FileActionDialogMode::Delete => (FunctionParams::default(), None, None),
             FileActionDialogMode::Rename => {
                 let stem = self.file_action_dialog.rename_stem_input.trim();
                 if stem.is_empty() {
@@ -179,79 +267,33 @@ impl ViewerApp {
                 } else {
                     format!("{}.{}", stem, self.file_action_dialog.rename_extension)
                 };
-                FunctionParams {
-                    destination_path: None,
-                    rename_to: Some(rename_to),
-                }
+                let mut renamed = target.clone();
+                renamed.set_file_name(&rename_to);
+                (
+                    FunctionParams {
+                        destination_path: None,
+                        rename_to: Some(rename_to),
+                    },
+                    None,
+                    Some(renamed),
+                )
             }
         };
 
-        match call_fanction_for_action(&target, action, params.clone()) {
-            Some(Ok(message)) => {
-                if matches!(
-                    mode,
-                    FileActionDialogMode::Move | FileActionDialogMode::Copy
-                ) {
-                    let destination =
-                        PathBuf::from(self.file_action_dialog.destination_path_input.trim());
-                    match mode {
-                        FileActionDialogMode::Move => match self.file_action.active_move_slot {
-                            crate::options::FileActionSlot::Folder1 => {
-                                self.file_action.move_folder1 = Some(destination);
-                            }
-                            crate::options::FileActionSlot::Folder2 => {
-                                self.file_action.move_folder2 = Some(destination);
-                            }
-                        },
-                        FileActionDialogMode::Copy => match self.file_action.active_copy_slot {
-                            crate::options::FileActionSlot::Folder1 => {
-                                self.file_action.copy_folder1 = Some(destination);
-                            }
-                            crate::options::FileActionSlot::Folder2 => {
-                                self.file_action.copy_folder2 = Some(destination);
-                            }
-                        },
-                        _ => {}
-                    }
-                    self.persist_config_async();
-                }
-                self.file_action_dialog.open = false;
-                self.file_action_dialog.mode = None;
-                self.save_dialog.message = Some(message);
-
-                match mode {
-                    FileActionDialogMode::Copy => {
-                        self.refresh_current_filer_directory();
-                    }
-                    FileActionDialogMode::Rename => {
-                        let mut renamed_path = target.clone();
-                        let stem = self.file_action_dialog.rename_stem_input.trim();
-                        let file_name = if self.file_action_dialog.rename_extension.is_empty() {
-                            stem.to_string()
-                        } else {
-                            format!("{}.{}", stem, self.file_action_dialog.rename_extension)
-                        };
-                        renamed_path.set_file_name(file_name);
-                        let _ = self.request_load_path(renamed_path.clone());
-                        self.refresh_current_filer_directory();
-                    }
-                    FileActionDialogMode::Move | FileActionDialogMode::Delete => {
-                        let _ = self.next_image();
-                        self.refresh_current_filer_directory();
-                    }
-                }
-            }
-            Some(Err(err)) => {
-                self.open_dialog_with_title_key(UiTextKey::AlertTitle, err);
-            }
-            None => {
-                self.open_dialog_with_title_key(
-                    UiTextKey::AlertTitle,
-                    self.text(UiTextKey::UnsupportedFilesystemAction)
-                        .to_string(),
-                );
-            }
-        }
+        let (tx, rx) = mpsc::channel();
+        let egui_ctx = self.egui_ctx.clone();
+        self.file_action_dialog.in_progress = true;
+        self.file_action_dialog.pending = Some(PendingFileAction {
+            mode,
+            destination,
+            renamed_path,
+            result_rx: rx,
+        });
+        std::thread::spawn(move || {
+            let result = call_fanction_for_action(&target, action, params);
+            let _ = tx.send(result);
+            egui_ctx.request_repaint();
+        });
     }
 
     pub(super) fn file_action_dialog_ui(&mut self, ctx: &egui::Context) {
@@ -265,6 +307,7 @@ impl ViewerApp {
         };
 
         let mut open = self.file_action_dialog.open;
+        let in_progress = self.file_action_dialog.in_progress;
         let mut apply_requested = false;
         let mut close_requested = false;
         let title = match mode {
@@ -289,22 +332,24 @@ impl ViewerApp {
                     FileActionDialogMode::Move | FileActionDialogMode::Copy => {
                         ui.separator();
                         ui.label(self.text(UiTextKey::Directory));
-                        ui.horizontal(|ui| {
-                            ui.text_edit_singleline(
-                                &mut self.file_action_dialog.destination_path_input,
-                            );
-                            if style::button(
-                                ui,
-                                ButtonKind::Secondary,
-                                self.text(UiTextKey::Browse),
-                            )
-                            .clicked()
-                            {
-                                if let Some(path) = pick_save_directory() {
-                                    self.file_action_dialog.destination_path_input =
-                                        path.to_string_lossy().into_owned();
+                        ui.add_enabled_ui(!in_progress, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.text_edit_singleline(
+                                    &mut self.file_action_dialog.destination_path_input,
+                                );
+                                if style::button(
+                                    ui,
+                                    ButtonKind::Secondary,
+                                    self.text(UiTextKey::Browse),
+                                )
+                                .clicked()
+                                {
+                                    if let Some(path) = pick_save_directory() {
+                                        self.file_action_dialog.destination_path_input =
+                                            path.to_string_lossy().into_owned();
+                                    }
                                 }
-                            }
+                            });
                         });
                     }
                     FileActionDialogMode::Delete => {
@@ -314,39 +359,59 @@ impl ViewerApp {
                     }
                     FileActionDialogMode::Rename => {
                         ui.separator();
-                        ui.horizontal(|ui| {
-                            ui.label(self.text(UiTextKey::NameLabel));
-                            ui.text_edit_singleline(&mut self.file_action_dialog.rename_stem_input);
-                            if !self.file_action_dialog.rename_extension.is_empty() {
-                                ui.label(format!(".{}", self.file_action_dialog.rename_extension));
-                            }
+                        ui.add_enabled_ui(!in_progress, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(self.text(UiTextKey::NameLabel));
+                                ui.text_edit_singleline(
+                                    &mut self.file_action_dialog.rename_stem_input,
+                                );
+                                if !self.file_action_dialog.rename_extension.is_empty() {
+                                    ui.label(format!(
+                                        ".{}",
+                                        self.file_action_dialog.rename_extension
+                                    ));
+                                }
+                            });
                         });
                         ui.label(self.text(UiTextKey::RenameExtensionFixed));
                     }
                 }
+                if in_progress {
+                    ui.horizontal(|ui| {
+                        ui.add(egui::Spinner::new());
+                        let dots = ".".repeat((self.frame_counter % 3) + 1);
+                        ui.label(format!("Waiting{dots}"));
+                    });
+                }
                 ui.separator();
-                ui.horizontal(|ui| {
-                    let apply_label = if matches!(mode, FileActionDialogMode::Delete) {
-                        self.text(UiTextKey::DeleteItem)
-                    } else {
-                        self.text(UiTextKey::Apply)
-                    };
-                    let apply_kind = if matches!(mode, FileActionDialogMode::Delete) {
-                        ButtonKind::Danger
-                    } else {
-                        ButtonKind::Primary
-                    };
-                    if style::button(ui, apply_kind, apply_label).clicked() {
-                        apply_requested = true;
-                    }
-                    if style::button(ui, ButtonKind::Secondary, self.text(UiTextKey::Cancel))
-                        .clicked()
-                    {
-                        close_requested = true;
-                    }
+                ui.add_enabled_ui(!in_progress, |ui| {
+                    ui.horizontal(|ui| {
+                        let apply_label = if matches!(mode, FileActionDialogMode::Delete) {
+                            self.text(UiTextKey::DeleteItem)
+                        } else {
+                            self.text(UiTextKey::Apply)
+                        };
+                        let apply_kind = if matches!(mode, FileActionDialogMode::Delete) {
+                            ButtonKind::Danger
+                        } else {
+                            ButtonKind::Primary
+                        };
+                        if style::button(ui, apply_kind, apply_label).clicked() {
+                            apply_requested = true;
+                        }
+                        if style::button(ui, ButtonKind::Secondary, self.text(UiTextKey::Cancel))
+                            .clicked()
+                        {
+                            close_requested = true;
+                        }
+                    });
                 });
             });
 
+        if in_progress {
+            open = true;
+            close_requested = false;
+        }
         if apply_requested {
             self.execute_file_action_dialog();
         }

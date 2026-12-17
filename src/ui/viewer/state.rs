@@ -72,6 +72,13 @@ pub(crate) enum FileActionDialogMode {
     Rename,
 }
 
+pub(crate) struct PendingFileAction {
+    pub(crate) mode: FileActionDialogMode,
+    pub(crate) destination: Option<PathBuf>,
+    pub(crate) renamed_path: Option<PathBuf>,
+    pub(crate) result_rx: Receiver<Option<Result<String, String>>>,
+}
+
 #[derive(Default)]
 pub(crate) struct FileActionDialogState {
     pub(crate) open: bool,
@@ -79,6 +86,8 @@ pub(crate) struct FileActionDialogState {
     pub(crate) destination_path_input: String,
     pub(crate) rename_stem_input: String,
     pub(crate) rename_extension: String,
+    pub(crate) in_progress: bool,
+    pub(crate) pending: Option<PendingFileAction>,
 }
 
 #[derive(Clone)]

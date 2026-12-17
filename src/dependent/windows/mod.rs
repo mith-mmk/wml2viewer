@@ -1,15 +1,21 @@
 use crate::dependent::normalize_locale_tag;
 use crate::wml2_formats::associated_file_extensions;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::thread;
+use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
+use windows::Win32::Storage::FileSystem::GetLogicalDrives;
 use windows::Win32::System::Com::{
-    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance,
-    CoInitializeEx, CoTaskMemFree, CoUninitialize,
+    CLSCTX_ALL, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
+    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize,
 };
 use windows::Win32::UI::Shell::{
-    FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog,
-    SIGDN_FILESYSPATH,
+    FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FOFX_RECYCLEONDELETE,
+    FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, FileOpenDialog, FileOperation,
+    IFileOpenDialog, IFileOperation, IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
+    ShellExecuteW,
 };
+use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+use windows::core::HSTRING;
 use winreg::RegKey;
 use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_WRITE};
 
@@ -106,11 +112,11 @@ const PROG_ID: &str = "wml2viewer.image";
 const APPLICATION_KEY: &str = r"Applications\wml2viewer.exe";
 pub fn available_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
-    for letter in b'A'..=b'Z' {
-        let drive = format!("{}:\\", letter as char);
-        let path = PathBuf::from(&drive);
-        if path.exists() {
-            roots.push(path);
+    let mask = unsafe { GetLogicalDrives() };
+    for index in 0..26_u8 {
+        if (mask & (1_u32 << index)) != 0 {
+            let letter = (b'A' + index) as char;
+            roots.push(PathBuf::from(format!("{letter}:\\")));
         }
     }
 
@@ -217,4 +223,117 @@ fn native_pick_directory_dialog() -> Option<PathBuf> {
 
 pub fn download_url_to_temp(url: &str) -> Option<PathBuf> {
     super::download_http_url(url)
+}
+
+fn strip_verbatim_prefix(path: &Path) -> PathBuf {
+    let raw = path.to_string_lossy();
+    if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{rest}"))
+    } else if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        PathBuf::from(rest)
+    } else {
+        path.to_path_buf()
+    }
+}
+
+pub(crate) fn normalize_windows_shell_path(path: &Path) -> Option<PathBuf> {
+    let abs = std::path::absolute(path)
+        .ok()
+        .or_else(|| std::fs::canonicalize(path).ok())?;
+    Some(strip_verbatim_prefix(&abs))
+}
+
+fn move_to_trash_on_sta(shell_path: &Path, target_path: &Path) -> bool {
+    unsafe {
+        let init_result = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        if init_result == RPC_E_CHANGED_MODE {
+            let shell_owned = shell_path.to_path_buf();
+            let target_owned = target_path.to_path_buf();
+            return thread::spawn(move || move_to_trash_on_sta(&shell_owned, &target_owned))
+                .join()
+                .ok()
+                .unwrap_or(false);
+        }
+        let needs_uninit = init_result.is_ok();
+
+        let result = (|| -> Option<bool> {
+            let op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL).ok()?;
+            let flags = FOF_ALLOWUNDO
+                | FOF_NOCONFIRMATION
+                | FOF_NOERRORUI
+                | FOF_SILENT
+                | FOFX_RECYCLEONDELETE;
+            op.SetOperationFlags(flags).ok()?;
+            let item: IShellItem =
+                SHCreateItemFromParsingName(&HSTRING::from(shell_path.as_os_str()), None).ok()?;
+            op.DeleteItem(&item, None).ok()?;
+            op.PerformOperations().ok()?;
+            let aborted = op.GetAnyOperationsAborted().ok()?.as_bool();
+            Some(!aborted && !target_path.exists())
+        })();
+
+        if needs_uninit {
+            CoUninitialize();
+        }
+
+        result.unwrap_or(false)
+    }
+}
+
+pub fn move_to_trash(target_path: &Path) -> bool {
+    let Some(shell_path) = normalize_windows_shell_path(target_path) else {
+        return false;
+    };
+    move_to_trash_on_sta(&shell_path, target_path)
+}
+
+pub fn open_path_with_default_app(path: &Path) -> bool {
+    let target = strip_verbatim_prefix(path);
+    let result = unsafe {
+        ShellExecuteW(
+            None,
+            &HSTRING::from("open"),
+            &HSTRING::from(target.as_os_str()),
+            None,
+            None,
+            SW_SHOWNORMAL,
+        )
+    };
+    (result.0 as isize) > 32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{available_roots, normalize_windows_shell_path, strip_verbatim_prefix};
+    use std::path::Path;
+
+    #[test]
+    fn strip_verbatim_prefix_handles_drive_and_unc_paths() {
+        assert_eq!(
+            strip_verbatim_prefix(Path::new(r"\\?\C:\foo\bar.png")),
+            Path::new(r"C:\foo\bar.png")
+        );
+        assert_eq!(
+            strip_verbatim_prefix(Path::new(r"\\?\UNC\server\share\a.png")),
+            Path::new(r"\\server\share\a.png")
+        );
+        assert_eq!(
+            strip_verbatim_prefix(Path::new(r"C:\plain\path.png")),
+            Path::new(r"C:\plain\path.png")
+        );
+    }
+
+    #[test]
+    fn normalize_windows_shell_path_returns_non_verbatim_absolute_path() {
+        let normalized =
+            normalize_windows_shell_path(Path::new(".")).expect("current dir should normalize");
+        assert!(normalized.is_absolute());
+        assert!(!normalized.to_string_lossy().starts_with(r"\\?\"));
+    }
+
+    #[test]
+    fn available_roots_returns_at_least_one_drive_root() {
+        let roots = available_roots();
+        assert!(!roots.is_empty());
+    }
 }

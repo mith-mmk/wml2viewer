@@ -1180,9 +1180,7 @@ impl ViewerApp {
         let _ = std::fs::write(&path, html);
 
         #[cfg(target_os = "windows")]
-        let _ = std::process::Command::new("cmd")
-            .args(["/C", "start", "", &path.display().to_string()])
-            .spawn();
+        let _ = crate::dependent::open_path_with_default_app(&path);
         #[cfg(target_os = "macos")]
         let _ = std::process::Command::new("open").arg(&path).spawn();
         #[cfg(target_os = "linux")]
@@ -3170,6 +3168,7 @@ impl eframe::App for ViewerApp {
         self.poll_auto_folder_refresh();
         self.poll_thumbnail_worker();
         self.poll_save_result();
+        self.poll_file_action_result();
         self.sync_manga_companion(ctx);
         self.handle_keyboard(ctx);
         self.poll_pending_pointer_actions();

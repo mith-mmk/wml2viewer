@@ -33,7 +33,8 @@ impl ViewerApp {
 
         if self.file_action_dialog.open {
             self.cancel_pending_single_click_navigation();
-            if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            if !self.file_action_dialog.in_progress && ctx.input(|i| i.key_pressed(egui::Key::Escape))
+            {
                 self.file_action_dialog.open = false;
                 self.file_action_dialog.mode = None;
                 self.suppress_next_pointer_intent = true;
